@@ -1,0 +1,383 @@
+<tr class="${trClass}">
+<tr class="${trClass}" style="cursor:pointer;" 
+onclick="lockSymbol('${sym}')">
+
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Probabilistic Bot Dashboard</title>
+  <style>
+    :root{
+      --border:#e5e7eb; --muted:#6b7280; --bg:#fff; --card:#fff;
+      --okbg:#ecfdf5; --okbd:#a7f3d0;
+      --badbg:#fff1f2; --badbd:#fecdd3;
+      --sigbg:#eff6ff; --sigbd:#bfdbfe;
+      --warnbg:#fff7ed; --warnbd:#fed7aa;
+    }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; margin: 14px; background:var(--bg); }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; }
+    .card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; flex: 1; min-width: 330px; background:var(--card); }
+    .title { font-weight: 800; font-size: 16px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono"; font-size: 12px; white-space: pre-wrap; }
+    .pill { display:inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); }
+    .ok { background: var(--okbg); border-color: var(--okbd); }
+    .bad { background: var(--badbg); border-color: var(--badbd); }
+    .sig { background: var(--sigbg); border-color: var(--sigbd); }
+    .toggle { display:inline-flex; gap:8px; align-items:center; padding:6px 10px; border-radius:999px; border:1px solid var(--border); cursor:pointer; user-select:none; }
+    .toggle.on { background: var(--okbg); border-color: var(--okbd); }
+    .toggle.off { background:#fff; }
+    select, input { padding: 8px; border-radius: 10px; border: 1px solid var(--border); width: 100%; box-sizing:border-box; }
+    button { padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border); background: white; cursor:pointer; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: left; vertical-align: middle; }
+    tr:hover { background: #fafafa; }
+    tr.locked { background:#f0f9ff; }
+    .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .warn { background:var(--warnbg); border:1px solid var(--warnbd); padding:10px; border-radius:12px; }
+    .btnSmall { padding:6px 10px; border-radius:10px; }
+    details { border:1px solid var(--border); border-radius:12px; padding:8px 10px; }
+    details > summary { cursor:pointer; font-weight:700; }
+
+    /* ===== MOBILE MODE ===== */
+    body.mobile .card { min-width: unset; }
+    body.mobile .row { gap: 10px; }
+    body.mobile .grid2 { grid-template-columns: 1fr; }
+    body.mobile table { font-size: 11px; }
+    body.mobile th:nth-child(3),
+    body.mobile td:nth-child(3),   /* Potential */
+    body.mobile th:nth-child(7),
+    body.mobile td:nth-child(7) {  /* Spread */
+      display:none;
+    }
+    body.mobile .mono.big { display:none; }   /* hide huge blocks by default */
+    body.mobile .mobileOnly { display:block; }
+    body .mobileOnly { display:none; }
+  </style>
+</head>
+<body>
+  <div class="row" style="align-items:center;">
+    <div class="title">Probabilistic Bot Dashboard</div>
+    <div class="muted" id="ts"></div>
+    <div class="muted mobileOnly" id="mTag"></div>
+  </div>
+
+  <div class="row" style="margin-top:10px;">
+    <div class="card">
+      <div class="title">Control Plane</div>
+      <div class="muted">Updates apply immediately.</div>
+
+      <div class="grid2" style="margin-top:10px;">
+        <div>
+          <div class="muted">Venue Mode</div>
+          <select id="VENUE_MODE">
+            <option value="oanda">OANDA (FX)</option>
+            <option value="lbank">LBANK (signals)</option>
+            <option value="all">ALL (sniffer)</option>
+          </select>
+        </div>
+        <div>
+          <div class="muted">LBANK Group</div>
+          <select id="LBANK_GROUP">
+            <option value="SwapU">SwapU (USDT-M perps)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-top:10px;">
+        <div>
+          <div class="muted">LOCK_SYMBOL</div>
+          <input id="LOCK_SYMBOL" placeholder="e.g. BTCUSDT / EUR_USD" />
+        </div>
+        <div>
+          <div class="muted">Thresholds</div>
+          <div class="grid2">
+            <input id="P_TRADE_MIN" placeholder="P_TRADE_MIN (0.62)" />
+            <input id="CONF_MIN" placeholder="CONF_MIN (65)" />
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-top:10px;">
+        <div>
+          <div class="muted">Spot Confirm + Basis</div>
+          <div class="grid2">
+            <input id="MAX_BASIS_BPS" placeholder="MAX_BASIS_BPS (35)" />
+            <div class="toggle off" id="SPOT_CONFIRM_T" onclick="flipToggle('SPOT_CONFIRM')"><b>SPOT_CONFIRM</b><span id="SPOT_CONFIRM_V">off</span></div>
+          </div>
+        </div>
+        <div>
+          <div class="muted">Gates</div>
+          <div class="grid2">
+            <div class="toggle off" id="CHOP_GATE_ENABLED_T" onclick="flipToggle('CHOP_GATE_ENABLED')"><b>CHOP</b><span id="CHOP_GATE_ENABLED_V">off</span></div>
+            <div class="toggle off" id="BREAKOUT_EXCEPTION_T" onclick="flipToggle('BREAKOUT_EXCEPTION')"><b>BREAKOUT</b><span id="BREAKOUT_EXCEPTION_V">off</span></div>
+          </div>
+          <div class="grid2" style="margin-top:6px;">
+            <div class="toggle off" id="FX_DEAD_SESSION_BLOCK_T" onclick="flipToggle('FX_DEAD_SESSION_BLOCK')"><b>FX SESSION</b><span id="FX_DEAD_SESSION_BLOCK_V">off</span></div>
+            <div class="toggle off" id="DRY_RUN_T" onclick="flipToggle('DRY_RUN')"><b>DRY</b><span id="DRY_RUN_V">off</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2" style="margin-top:10px;">
+        <div class="toggle off" id="ARMED_T" onclick="flipToggle('ARMED')"><b>ARMED</b><span id="ARMED_V">off</span></div>
+        <div class="toggle on" id="KILL_SWITCH_T" onclick="flipToggle('KILL_SWITCH')"><b>KILL</b><span id="KILL_SWITCH_V">on</span></div>
+      </div>
+
+      <div class="row" style="margin-top:10px; align-items:center;">
+        <button onclick="saveConfig()">Save</button>
+        <button onclick="clearLock()">Clear Lock</button>
+        <button onclick="refreshNow()">Refresh</button>
+        <span class="muted">Auto: 2s</span>
+      </div>
+
+      <div id="warnbox" class="warn" style="margin-top:10px; display:none;"></div>
+    </div>
+
+    <div class="card" id="best"></div>
+  </div>
+
+  <div class="row" style="margin-top:12px;">
+    <div class="card">
+      <div class="title">OANDA Trade Ticket (semi-auto)</div>
+      <div class="muted">Build a ticket from the current best FX candidate. (No live orders unless ARMED=true and KILL_SWITCH=false and DRY_RUN=false.)</div>
+      <div id="ticket" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:12px;">
+    <div class="card">
+      <div class="title">LBANK Top Perps (Potential)</div>
+      <div class="muted">LOCK a symbol to focus LBANK signal. On mobile we hide some columns but keep LOCK + core data.</div>
+      <div id="lbank_table" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <div class="row" id="venues" style="margin-top:12px;"></div>
+
+<script>
+  const elBest = document.getElementById("best");
+  const elVenues = document.getElementById("venues");
+  const elTs = document.getElementById("ts");
+  const elWarn = document.getElementById("warnbox");
+  const elLbankTable = document.getElementById("lbank_table");
+  const elTicket = document.getElementById("ticket");
+  const elMTag = document.getElementById("mTag");
+  let CURRENT_CFG = {};
+  let LAST_STATUS = null;
+
+  const isMobile = () => window.matchMedia && window.matchMedia("(max-width: 900px)").matches;
+
+  function applyMobileMode(){
+    const m = isMobile();
+    document.body.classList.toggle("mobile", m);
+    elMTag.textContent = m ? "• mobile mode" : "";
+  }
+  window.addEventListener("resize", applyMobileMode);
+
+  function pill(decision){
+    const d = (decision || "").toUpperCase();
+    if (d === "ALLOWED") return `<span class="pill ok">ALLOWED</span>`;
+    if (d === "SIGNAL") return `<span class="pill sig">SIGNAL</span>`;
+    return `<span class="pill bad">BLOCKED</span>`;
+  }
+
+  async function getConfig(){
+    const r = await fetch("/api/config");
+    return await r.json();
+  }
+
+  function setToggleUI(key, val){
+    const t = document.getElementById(`${key}_T`);
+    const v = document.getElementById(`${key}_V`);
+    if (!t || !v) return;
+    t.classList.toggle("on", !!val);
+    t.classList.toggle("off", !val);
+    v.textContent = val ? "on" : "off";
+  }
+
+  async function flipToggle(key){
+    const next = !CURRENT_CFG[key];
+    await fetch("/api/config/set", { method:"POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({patch:{[key]: next}}) });
+    await refreshNow();
+  }
+
+  async function saveConfig(){
+    const patch = {};
+    for (const id of ["VENUE_MODE","LBANK_GROUP","LOCK_SYMBOL","P_TRADE_MIN","CONF_MIN","MAX_BASIS_BPS"]) {
+      patch[id] = document.getElementById(id).value;
+    }
+    await fetch("/api/config/set", { method:"POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({patch}) });
+    await refreshNow();
+  }
+
+  async function clearLock(){
+    document.getElementById("LOCK_SYMBOL").value = "";
+    await fetch("/api/config/set", { method:"POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({patch:{LOCK_SYMBOL:null}}) });
+    await refreshNow();
+  }
+
+  function renderBest(b, cfg){
+    const blocks = (b.blocks || []).join(", ");
+    const lockBadge = cfg.LOCK_SYMBOL ? ` • <span class="pill sig">LOCKED: ${cfg.LOCK_SYMBOL}</span>` : "";
+    const warnLive = (cfg.ARMED && !cfg.KILL_SWITCH && !cfg.DRY_RUN);
+
+    elBest.innerHTML = `
+      <div class="title">Best Overall ${pill(b.decision)}${lockBadge}</div>
+      <div class="muted">${b.venue} • ${b.symbol} • side=${b.side} • conf=${b.confidence} • p_best=${Number(b.p_best||0).toFixed(3)}</div>
+
+      <details style="margin-top:10px;">
+        <summary>Show details</summary>
+        <div class="mono big" style="margin-top:10px;">Blocks: ${blocks || "(none)"}\n\nDebug:\n${JSON.stringify(b.debug || {}, null, 2)}</div>
+      </details>
+    `;
+
+    elWarn.style.display = warnLive ? "block" : "none";
+    if (warnLive) {
+      elWarn.innerHTML = `<b>⚠️ LIVE MODE:</b> ARMED=true and KILL_SWITCH=false and DRY_RUN=false.`;
+    }
+  }
+
+  function renderVenuePanel(v){
+    const b = v.best || {};
+    const top = v.top || [];
+    const topLines = top.map(x => {
+      const blocks = (x.blocks || []).join(", ");
+      return `- ${x.symbol} ${x.decision||""} side=${x.side||""} conf=${x.confidence||""} p_best=${(x.p_best==null?"":Number(x.p_best).toFixed(3))} blocks=[${blocks}]`;
+    }).join("\n");
+
+    return `
+      <div class="card">
+        <div class="title">${v.venue} ${pill(b.decision)}</div>
+        <div class="muted">${b.symbol} • side=${b.side} • conf=${b.confidence} • p_best=${Number(b.p_best||0).toFixed(3)}</div>
+        <details style="margin-top:10px;">
+          <summary>Show top + blocks</summary>
+          <div class="mono" style="margin-top:10px;">Blocks: ${(b.blocks||[]).join(", ") || "(none)"}\n\nTop:\n${topLines || "(none)"}</div>
+        </details>
+      </div>
+    `;
+  }
+
+  async function lockSymbol(sym){
+    document.getElementById("LOCK_SYMBOL").value = sym;
+    await fetch("/api/config/set", { method:"POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({patch:{LOCK_SYMBOL:sym}}) });
+    await refreshNow();
+  }
+  window.lockSymbol = lockSymbol;
+
+  async function loadLbankTop(cfg){
+    const group = cfg.LBANK_GROUP || "SwapU";
+    const r = await fetch(`/api/lbank/top?product_group=${encodeURIComponent(group)}`);
+    const data = await r.json();
+    const top = data.top || [];
+    const locked = (cfg.LOCK_SYMBOL || "").toUpperCase().trim();
+
+    let html = `<table>
+      <thead><tr>
+        <th></th><th>Symbol</th><th>Potential</th><th>p_best</th><th>Conf</th><th>Side</th><th>Spread</th><th>Spot</th><th>Basis</th><th>Blocks</th>
+      </tr></thead><tbody>`;
+
+    for (const row of top.slice(0, 30)) {
+      const sym = row.symbol;
+      const pot = Number(row.potential||0).toFixed(2);
+      const pb = (row.p_best==null) ? "" : Number(row.p_best).toFixed(3);
+      const cf = (row.confidence==null) ? "" : row.confidence;
+      const side = row.side || "";
+      const sp = (row.spot==null) ? "" : Number(row.spot).toFixed(2);
+      const bb = (row.basis_bps==null) ? "" : Number(row.basis_bps).toFixed(1);
+      const spd = (row.spread_bps==null) ? "" : Number(row.spread_bps).toFixed(2);
+      const blocks = (row.blocks || []).join(",");
+
+      const trClass = (locked && sym === locked) ? "locked" : "";
+      html += `<tr class="${trClass}">
+        <td><button class="btnSmall" onclick="lockSymbol('${sym}')">LOCK</button></td>
+        <td>${sym}</td><td>${pot}</td><td>${pb}</td><td>${cf}</td><td>${side}</td><td>${spd}</td><td>${sp}</td><td>${bb}</td><td>${blocks}</td>
+      </tr>`;
+    }
+    html += `</tbody></table>`;
+    elLbankTable.innerHTML = html;
+  }
+
+  async function buildTicket(){
+    if (!LAST_STATUS) return;
+    // pick the OANDA venue best candidate if present
+    const per = LAST_STATUS.per_venue || [];
+    const o = per.find(v => (v.venue || "").includes("OANDA"));
+    const best = o && o.best ? o.best : null;
+    if (!best || !best.symbol) {
+      elTicket.innerHTML = `<div class="muted">No OANDA candidate yet.</div>`;
+      return;
+    }
+
+    const r = await fetch(`/api/oanda/ticket?instrument=${encodeURIComponent(best.symbol)}`);
+    const t = await r.json();
+    if (t.error) {
+      elTicket.innerHTML = `<div class="warn"><b>Ticket error:</b> ${t.error}</div>`;
+      return;
+    }
+
+    elTicket.innerHTML = `
+      <div class="row" style="align-items:center; justify-content:space-between;">
+        <div>
+          <div class="title">${t.instrument} Ticket</div>
+          <div class="muted">side=${t.side} • units=${t.units} • risk_usd≈${t.risk_usd.toFixed(2)} • SL=${t.sl_price} • TP=${t.tp_price}</div>
+        </div>
+        <div>
+          <button onclick="submitTicket()">Confirm (semi-auto)</button>
+        </div>
+      </div>
+      <details style="margin-top:10px;">
+        <summary>Show ticket JSON</summary>
+        <div class="mono" style="margin-top:10px;">${JSON.stringify(t, null, 2)}</div>
+      </details>
+    `;
+    window.__LAST_TICKET__ = t;
+  }
+
+  async function submitTicket(){
+    const t = window.__LAST_TICKET__;
+    if (!t) return alert("No ticket built yet.");
+    const r = await fetch("/api/oanda/confirm", {
+      method:"POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({ticket: t})
+    });
+    const j = await r.json();
+    alert(JSON.stringify(j, null, 2));
+    await refreshNow();
+  }
+  window.submitTicket = submitTicket;
+
+  async function refreshNow(){
+    applyMobileMode();
+    const status = await (await fetch(`/api/status`)).json();
+    LAST_STATUS = status;
+    const cfg = status.config || await getConfig();
+    CURRENT_CFG = cfg;
+
+    for (const id of ["VENUE_MODE","LBANK_GROUP","LOCK_SYMBOL","P_TRADE_MIN","CONF_MIN","MAX_BASIS_BPS"]) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      if (cfg[id] == null && id === "LOCK_SYMBOL") el.value = "";
+      else if (cfg[id] != null) el.value = cfg[id];
+    }
+
+    for (const k of ["SPOT_CONFIRM","CHOP_GATE_ENABLED","BREAKOUT_EXCEPTION","FX_DEAD_SESSION_BLOCK","DRY_RUN","ARMED","KILL_SWITCH"]) {
+      setToggleUI(k, !!cfg[k]);
+    }
+
+    elTs.textContent = `Updated: ${new Date().toLocaleString()}`;
+
+    renderBest(status.best_overall || {}, cfg);
+    elVenues.innerHTML = (status.per_venue || []).map(renderVenuePanel).join("");
+    await loadLbankTop(cfg);
+    await buildTicket();
+  }
+
+  setInterval(refreshNow, 2000);
+  refreshNow();
+</script>
+</body>
+</html>
